@@ -124,6 +124,20 @@ public interface Pairing.Backend : Object {
     /* What it takes to connect to the other computer's desktop: port, username, password, fingerprint, address */
     public abstract async string open_desktop (string id) throws GLib.Error;
     public abstract async void set_allow_desktop (string id, bool allow) throws GLib.Error;
+    /* Apps that have asked to use the computer, and whether each may */
+    public abstract async Gee.ArrayList<AppInfo> get_apps (string id) throws GLib.Error;
+    public abstract async void set_app (string id, string app, bool allowed) throws GLib.Error;
+}
+
+public class Pairing.AppInfo : Object {
+    public string app { get; set; default = ""; }
+    public bool allowed { get; set; default = false; }
+}
+
+[DBus (name = "com.oculusdesktop.Pairing1")]
+private interface Pairing.Session : Object {
+    public abstract async string apps (string peer) throws GLib.Error;
+    public abstract async void set_app (string peer, string app, bool allowed) throws GLib.Error;
 }
 
 [DBus (name = "com.oculusdesktop.PairingD1")]
@@ -203,5 +217,32 @@ public class Pairing.DBusBackend : Object, Backend {
 
     public async void set_allow_desktop (string id, bool allow) throws GLib.Error {
         yield (yield connect ()).set_allow_desktop (id, allow);
+    }
+
+    private Session? session = null;
+
+    private async Session connect_session () throws GLib.Error {
+        if (session == null) {
+            session = yield Bus.get_proxy<Session> (BusType.SESSION, "com.oculusdesktop.Pairing1",
+                                                    "/com/oculusdesktop/Pairing1");
+        }
+        return session;
+    }
+
+    public async Gee.ArrayList<AppInfo> get_apps (string id) throws GLib.Error {
+        var parser = new Json.Parser ();
+        parser.load_from_data (yield (yield connect_session ()).apps (id));
+        var list = new Gee.ArrayList<AppInfo> ();
+        foreach (var element in parser.get_root ().get_array ().get_elements ()) {
+            var o = element.get_object ();
+            list.add (new AppInfo () {
+                app = o.get_string_member ("app"), allowed = o.get_boolean_member ("allowed")
+            });
+        }
+        return list;
+    }
+
+    public async void set_app (string id, string app, bool allowed) throws GLib.Error {
+        yield (yield connect_session ()).set_app (id, app, allowed);
     }
 }

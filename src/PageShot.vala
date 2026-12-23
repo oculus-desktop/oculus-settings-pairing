@@ -61,6 +61,16 @@ class DemoBackend : Object, Pairing.Backend {
 
     public async void set_allow_desktop (string id, bool allow) throws GLib.Error {
     }
+
+    public async Gee.ArrayList<Pairing.AppInfo> get_apps (string id) throws GLib.Error {
+        var list = new Gee.ArrayList<Pairing.AppInfo> ();
+        list.add (new Pairing.AppInfo () { app = "com.oculusdesktop.Marble", allowed = true });
+        list.add (new Pairing.AppInfo () { app = "org.example.Notes", allowed = false });
+        return list;
+    }
+
+    public async void set_app (string id, string app, bool allowed) throws GLib.Error {
+    }
 }
 
 async void start_real_pairing (Pairing.Backend backend, Pairing.PairDialog dialog) {

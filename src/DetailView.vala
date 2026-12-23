@@ -13,6 +13,7 @@ public class Pairing.DetailView : Gtk.Box {
 
     private Gtk.Label sudo_label;
     private Gtk.Label desktop_error;
+    private Gtk.Box apps_box;
 
     public DetailView (Backend backend, PairInfo pair) {
         Object (backend: backend, pair: pair);
@@ -123,8 +124,11 @@ public class Pairing.DetailView : Gtk.Box {
         append (open_button);
         append (desktop_error);
         append (allow_row);
+        apps_box = new Gtk.Box (VERTICAL, 6);
+        append (apps_box);
         append (unpair);
         load_sudo.begin ();
+        load_apps.begin ();
     }
 
     private static void add_row (Gtk.Grid grid, int row, string label, string value) {
@@ -184,6 +188,50 @@ public class Pairing.DetailView : Gtk.Box {
             desktop_error.visible = true;
         }
         button.sensitive = pair.online;
+    }
+
+    /* Apps that have asked to use this computer, each with a switch. Flatpak apps are not let in until switched on. */
+    private async void load_apps () {
+        try {
+            var apps = yield backend.get_apps (pair.id);
+            if (apps.size == 0) {
+                return;
+            }
+            var heading = new Gtk.Label (_("Apps that may use %s").printf (pair.peer_name)) {
+                halign = START,
+                xalign = 0,
+                margin_top = 6
+            };
+            heading.add_css_class (Granite.STYLE_CLASS_H4_LABEL);
+            apps_box.append (heading);
+            foreach (var app in apps) {
+                var row = new Gtk.Box (HORIZONTAL, 12);
+                row.append (new Gtk.Label (app.app) {
+                    halign = START,
+                    xalign = 0,
+                    hexpand = true
+                });
+                var toggle = new Gtk.Switch () {
+                    active = app.allowed,
+                    valign = CENTER
+                };
+                var name = app.app;
+                toggle.notify["active"].connect (() => {
+                    backend.set_app.begin (pair.id, name, toggle.active, (obj, res) => {
+                        try {
+                            backend.set_app.end (res);
+                        } catch (GLib.Error e) {
+                            warning ("%s", e.message);
+                        }
+                    });
+                });
+                row.append (toggle);
+                apps_box.append (row);
+            }
+        } catch (GLib.Error e) {
+            // The session service is not running: nothing has asked
+            debug ("%s", e.message);
+        }
     }
 
     private void confirm_unpair () {
