@@ -138,6 +138,31 @@ int main (string[] args) {
         default_height = 640
     };
     Gtk.Window shot = host;
+    if (mode == "icon") {
+        // How the plug's icon looks in the Settings grid, from the installed icon theme
+        var grid = new Gtk.Box (HORIZONTAL, 24) { margin_top = 24, margin_bottom = 24, margin_start = 24, margin_end = 24 };
+        foreach (var size in new int[] { 48, 32 }) {
+            var cell = new Gtk.Box (VERTICAL, 6);
+            cell.append (new Gtk.Image.from_icon_name ("com.oculusdesktop.settings.pairing") { pixel_size = size });
+            cell.append (new Gtk.Label (_("Paired Computers")));
+            grid.append (cell);
+        }
+        grid.add_css_class ("background");
+        host.child = grid;
+        host.present ();
+        Timeout.add_seconds (2, () => {
+            var paintable = new Gtk.WidgetPaintable (grid);
+            var snapshot = new Gtk.Snapshot ();
+            paintable.snapshot (snapshot, grid.get_width (), grid.get_height ());
+            var texture = host.get_native ().get_renderer ().render_texture (snapshot.free_to_node (),
+                Graphene.Rect ().init (0, 0, grid.get_width (), grid.get_height ()));
+            texture.save_to_png (out_path);
+            loop.quit ();
+            return Source.REMOVE;
+        });
+        loop.run ();
+        return 0;
+    }
     var page = new Pairing.Page (backend);
     page.add_css_class ("background");
     host.child = page;
