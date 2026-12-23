@@ -16,7 +16,7 @@ public class Pairing.Plug : Switchboard.Plug {
                 code_name: "com.oculusdesktop.settings.pairing",
                 display_name: _("Paired Computers"),
                 description: _("Pair your own computers to sign in to them and let apps use them"),
-                icon: "network-workgroup",
+                icon: "com.oculusdesktop.settings.pairing",
                 supported_settings: settings);
     }
 

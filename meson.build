@@ -26,5 +26,6 @@ config_file = configure_file(
     configuration: config_data
 )
 
+subdir('data')
 subdir('src')
 subdir('po')
