@@ -180,7 +180,7 @@ public class Pairing.Page : Gtk.Box {
             margin_start = 6,
             margin_end = 6
         };
-        box.append (new Gtk.Image.from_icon_name ("computer") { pixel_size = 32 });
+        box.append (new Gtk.Image.from_icon_name ("com.oculusdesktop.settings.pairing.computer") { pixel_size = 32 });
         box.append (text);
         box.append (new Gtk.Image.from_icon_name ("go-next-symbolic"));
         return new Gtk.ListBoxRow () { child = box };

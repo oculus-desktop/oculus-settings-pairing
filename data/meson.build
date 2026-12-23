@@ -8,3 +8,12 @@ foreach size : ['32', '48']
         )
     endforeach
 endforeach
+
+# The small icon of a paired computer in the list
+foreach scale : ['', '@2']
+    install_data(
+        'icons/computer-paired.svg',
+        install_dir: get_option('datadir') / 'icons' / 'hicolor' / ('32x32' + scale) / 'apps',
+        rename: 'com.oculusdesktop.settings.pairing.computer.svg'
+    )
+endforeach
