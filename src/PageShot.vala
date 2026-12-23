@@ -63,6 +63,42 @@ class DemoBackend : Object, Pairing.Backend {
     }
 }
 
+async void start_real_pairing (Pairing.Backend backend, Pairing.PairDialog dialog) {
+    try {
+        var candidates = yield backend.get_candidates ();
+        var progress = yield backend.pair (candidates[0].id);
+        dialog.show_number (candidates[0].name, progress.number);
+    } catch (GLib.Error e) {
+        warning ("%s", e.message);
+    }
+}
+
+delegate void Shown (Gtk.Window window);
+
+async void real_request (Gtk.Window host, Pairing.Backend backend, Shown shown) {
+    try {
+        var state = yield backend.get_state ();
+        if (state.requests.size > 0) {
+            var dialog = new Pairing.RequestDialog (host, backend, state.requests[0]);
+            dialog.present ();
+            shown (dialog);
+        }
+    } catch (GLib.Error e) {
+        warning ("%s", e.message);
+    }
+}
+
+async void real_detail (Pairing.Page page, Pairing.Backend backend) {
+    try {
+        var state = yield backend.get_state ();
+        if (state.pairs.size > 0) {
+            page.show_detail (state.pairs[0]);
+        }
+    } catch (GLib.Error e) {
+        warning ("%s", e.message);
+    }
+}
+
 int main (string[] args) {
     var mode = args.length > 1 ? args[1] : "list";
     var out_path = args.length > 2 ? args[2] : "page.png";
@@ -72,11 +108,20 @@ int main (string[] args) {
         Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = true;
     }
     var loop = new MainLoop ();
-    var backend = new DemoBackend () {
+    // real-*: the page and dialogs against the running oculus-pairingd, for the two-VM harness
+    var real = mode.has_prefix ("real-");
+    Pairing.Backend backend = real ? (Pairing.Backend) new Pairing.DBusBackend () : new DemoBackend () {
         empty = mode == "empty" || mode == "tailscale",
         tailscale = mode != "tailscale",
         requests = mode == "list"
     };
+    // real-list, real-choose, real-number, real-request, real-detail
+    if (real) {
+        mode = mode.substring (5);
+        if (mode == "request" || mode == "detail") {
+            mode += "-real";
+        }
+    }
 
     var host = new Gtk.Window () {
         default_width = 760,
@@ -96,9 +141,19 @@ int main (string[] args) {
                 break;
             case "number":
                 var dialog = new Pairing.PairDialog (host, backend);
-                dialog.show_number ("Workshop PC", "482913");
+                if (real) {
+                    start_real_pairing.begin (backend, dialog);
+                } else {
+                    dialog.show_number ("Workshop PC", "482913");
+                }
                 shot = dialog;
                 shot.present ();
+                break;
+            case "request-real":
+                real_request.begin (host, backend, (dialog) => shot = dialog);
+                break;
+            case "detail-real":
+                real_detail.begin (page, backend);
                 break;
             case "request":
                 shot = new Pairing.RequestDialog (host, backend,
