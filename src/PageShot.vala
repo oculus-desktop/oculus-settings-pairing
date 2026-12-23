@@ -54,6 +54,13 @@ class DemoBackend : Object, Pairing.Backend {
     public async string get_peer_sudo (string id) throws GLib.Error {
         return "passwordless";
     }
+
+    public async string open_desktop (string id) throws GLib.Error {
+        throw new IOError.FAILED ("Demo");
+    }
+
+    public async void set_allow_desktop (string id, bool allow) throws GLib.Error {
+    }
 }
 
 int main (string[] args) {

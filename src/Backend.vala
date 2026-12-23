@@ -11,6 +11,7 @@ public class Pairing.PairInfo : Object {
     public string alias { get; set; default = ""; }
     public bool online { get; set; default = false; }
     public int64 created { get; set; default = 0; }
+    public bool allow_desktop { get; set; default = true; }
 }
 
 public class Pairing.RequestInfo : Object {
@@ -54,7 +55,8 @@ public class Pairing.State : Object {
                 peer_account = o.get_string_member_with_default ("peer-account", ""),
                 alias = o.get_string_member_with_default ("alias", ""),
                 online = o.get_boolean_member_with_default ("online", false),
-                created = o.get_int_member_with_default ("created", 0)
+                created = o.get_int_member_with_default ("created", 0),
+                allow_desktop = o.get_boolean_member_with_default ("allow-desktop", true)
             });
         }
         foreach (var element in root.get_array_member ("waiting").get_elements ()) {
@@ -119,6 +121,9 @@ public interface Pairing.Backend : Object {
     public abstract async void unpair (string id) throws GLib.Error;
     /* "none", "password" or "passwordless" */
     public abstract async string get_peer_sudo (string id) throws GLib.Error;
+    /* What it takes to connect to the other computer's desktop: port, username, password, fingerprint, address */
+    public abstract async string open_desktop (string id) throws GLib.Error;
+    public abstract async void set_allow_desktop (string id, bool allow) throws GLib.Error;
 }
 
 [DBus (name = "com.oculusdesktop.PairingD1")]
@@ -133,6 +138,8 @@ private interface Pairing.Daemon : Object {
     public abstract async void decline (string link) throws GLib.Error;
     public abstract async void unpair (string pair_id) throws GLib.Error;
     public abstract async string get_peer_sudo (string pair_id) throws GLib.Error;
+    public abstract async string open_desktop (string pair_id) throws GLib.Error;
+    public abstract async void set_allow_desktop (string pair_id, bool allow) throws GLib.Error;
 }
 
 public class Pairing.DBusBackend : Object, Backend {
@@ -188,5 +195,13 @@ public class Pairing.DBusBackend : Object, Backend {
 
     public async string get_peer_sudo (string id) throws GLib.Error {
         return yield (yield connect ()).get_peer_sudo (id);
+    }
+
+    public async string open_desktop (string id) throws GLib.Error {
+        return yield (yield connect ()).open_desktop (id);
+    }
+
+    public async void set_allow_desktop (string id, bool allow) throws GLib.Error {
+        yield (yield connect ()).set_allow_desktop (id, allow);
     }
 }

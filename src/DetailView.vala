@@ -12,6 +12,7 @@ public class Pairing.DetailView : Gtk.Box {
     public signal void unpaired ();
 
     private Gtk.Label sudo_label;
+    private Gtk.Label desktop_error;
 
     public DetailView (Backend backend, PairInfo pair) {
         Object (backend: backend, pair: pair);
@@ -70,6 +71,43 @@ public class Pairing.DetailView : Gtk.Box {
         };
         note.add_css_class (Granite.CssClass.DIM);
 
+        var open_button = new Gtk.Button.with_label (_("Open Desktop")) {
+            halign = START,
+            sensitive = pair.online
+        };
+        open_button.add_css_class (Granite.CssClass.SUGGESTED);
+        open_button.clicked.connect (() => open_desktop.begin (open_button));
+        desktop_error = new Gtk.Label ("") {
+            halign = START,
+            xalign = 0,
+            wrap = true,
+            max_width_chars = 60,
+            visible = false
+        };
+        desktop_error.add_css_class (Granite.CssClass.ERROR);
+        var allow = new Gtk.Switch () {
+            active = pair.allow_desktop,
+            halign = START,
+            valign = CENTER
+        };
+        allow.notify["active"].connect (() => {
+            backend.set_allow_desktop.begin (pair.id, allow.active, (obj, res) => {
+                try {
+                    backend.set_allow_desktop.end (res);
+                } catch (GLib.Error e) {
+                    warning ("%s", e.message);
+                }
+            });
+        });
+        var allow_row = new Gtk.Box (HORIZONTAL, 12);
+        var allow_text = new Gtk.Label (_("Allow Open Desktop from %s").printf (pair.peer_name)) {
+            halign = START,
+            xalign = 0,
+            hexpand = true
+        };
+        allow_row.append (allow_text);
+        allow_row.append (allow);
+
         var unpair = new Gtk.Button.with_label (_("Unpair…")) {
             halign = START,
             margin_top = 12
@@ -82,6 +120,9 @@ public class Pairing.DetailView : Gtk.Box {
         append (status);
         append (grid);
         append (note);
+        append (open_button);
+        append (desktop_error);
+        append (allow_row);
         append (unpair);
         load_sudo.begin ();
     }
@@ -125,6 +166,24 @@ public class Pairing.DetailView : Gtk.Box {
         } catch (GLib.Error e) {
             sudo_label.label = e.message;
         }
+    }
+
+    /* Asks the other computer to share its desktop for this one connection and opens a viewer on it. Nothing is asked
+     * of either person: the pairing is the permission, and the person there is told while it is in use. */
+    private async void open_desktop (Gtk.Button button) {
+        desktop_error.visible = false;
+        button.sensitive = false;
+        try {
+            var answer = yield backend.open_desktop (pair.id);
+            yield RemoteScreen.open (answer, pair.peer_name, () => {
+                desktop_error.label = _("The desktop could not be opened.");
+                desktop_error.visible = true;
+            });
+        } catch (GLib.Error e) {
+            desktop_error.label = e.message;
+            desktop_error.visible = true;
+        }
+        button.sensitive = pair.online;
     }
 
     private void confirm_unpair () {

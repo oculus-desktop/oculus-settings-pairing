@@ -3,6 +3,7 @@ page_files = files(
     'PairDialog.vala',
     'RequestDialog.vala',
     'DetailView.vala',
+    'RemoteScreen.vala',
     'Page.vala'
 )
 
