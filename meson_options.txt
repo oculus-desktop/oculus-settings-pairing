@@ -1,0 +1,1 @@
+option('screenshot', type: 'boolean', value: false, description: 'Build the off-screen screenshot program')

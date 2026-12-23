@@ -1,0 +1,124 @@
+// Shows the page, or one of its dialogs, with made-up data and saves a screenshot, for checking them off-screen.
+// Not installed. Usage: page-shot MODE OUT.png, MODE one of list, empty, choose, number, request, detail, tailscale.
+class DemoBackend : Object, Pairing.Backend {
+    public bool empty = false;
+    public bool tailscale = true;
+    public bool requests = false;
+
+    public async Pairing.State get_state () throws GLib.Error {
+        var state = new Pairing.State () { tailscale = tailscale, account = "alex" };
+        if (!empty) {
+            state.pairs.add (new Pairing.PairInfo () {
+                id = "0123456789abcdef", peer_name = "Workshop PC", peer_account = "alex", alias = "workshop-pc",
+                online = true, created = 1700000000
+            });
+            state.pairs.add (new Pairing.PairInfo () {
+                id = "fedcba9876543210", peer_name = "Den Laptop", peer_account = "alex", alias = "den-laptop",
+                online = false, created = 1700000000
+            });
+            state.waiting.add ("Old Desktop");
+        }
+        if (requests) {
+            state.requests.add (new Pairing.RequestInfo () { link = "aa", peer_name = "Deck Laptop", peer_account = "alex" });
+        }
+        return state;
+    }
+
+    public async Gee.ArrayList<Pairing.Candidate> get_candidates () throws GLib.Error {
+        var list = new Gee.ArrayList<Pairing.Candidate> ();
+        list.add (new Pairing.Candidate () { id = "1", name = "Workshop PC", os = "linux" });
+        list.add (new Pairing.Candidate () { id = "2", name = "Den Laptop", os = "linux" });
+        return list;
+    }
+
+    public async Pairing.Progress pair (string peer_id) throws GLib.Error {
+        return new Pairing.Progress () { link = "aa", number = "482913" };
+    }
+
+    public async Pairing.Progress get_pairing (string link) throws GLib.Error {
+        return new Pairing.Progress ();
+    }
+
+    public async void cancel_pairing (string link) throws GLib.Error {
+    }
+
+    public async void accept (string link, string number) throws GLib.Error {
+    }
+
+    public async void decline (string link) throws GLib.Error {
+    }
+
+    public async void unpair (string id) throws GLib.Error {
+    }
+
+    public async string get_peer_sudo (string id) throws GLib.Error {
+        return "passwordless";
+    }
+}
+
+int main (string[] args) {
+    var mode = args.length > 1 ? args[1] : "list";
+    var out_path = args.length > 2 ? args[2] : "page.png";
+    Gtk.init ();
+    Granite.init ();
+    if ((Environment.get_variable ("GTK_THEME") ?? "").has_suffix (":dark")) {
+        Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = true;
+    }
+    var loop = new MainLoop ();
+    var backend = new DemoBackend () {
+        empty = mode == "empty" || mode == "tailscale",
+        tailscale = mode != "tailscale",
+        requests = mode == "list"
+    };
+
+    var host = new Gtk.Window () {
+        default_width = 760,
+        default_height = 640
+    };
+    Gtk.Window shot = host;
+    var page = new Pairing.Page (backend);
+    page.add_css_class ("background");
+    host.child = page;
+    host.present ();
+
+    Timeout.add (700, () => {
+        switch (mode) {
+            case "choose":
+                shot = new Pairing.PairDialog (host, backend);
+                shot.present ();
+                break;
+            case "number":
+                var dialog = new Pairing.PairDialog (host, backend);
+                dialog.show_number ("Workshop PC", "482913");
+                shot = dialog;
+                shot.present ();
+                break;
+            case "request":
+                shot = new Pairing.RequestDialog (host, backend,
+                    new Pairing.RequestInfo () { link = "aa", peer_name = "Deck Laptop", peer_account = "alex" });
+                shot.present ();
+                break;
+            case "detail":
+                page.show_detail (new Pairing.PairInfo () {
+                    id = "0123456789abcdef", peer_name = "Workshop PC", peer_account = "alex", alias = "workshop-pc",
+                    online = true
+                });
+                break;
+        }
+        return Source.REMOVE;
+    });
+    Timeout.add_seconds (3, () => {
+        var target = shot == host ? host.child : shot.child;
+        var paintable = new Gtk.WidgetPaintable (target);
+        var snapshot = new Gtk.Snapshot ();
+        paintable.snapshot (snapshot, target.get_width (), target.get_height ());
+        var node = snapshot.free_to_node ();
+        var texture = shot.get_native ().get_renderer ().render_texture (node, Graphene.Rect ().init (0, 0, target.get_width (), target.get_height ()));
+        texture.save_to_png (out_path);
+        print ("saved %s\n", out_path);
+        loop.quit ();
+        return Source.REMOVE;
+    });
+    loop.run ();
+    return 0;
+}

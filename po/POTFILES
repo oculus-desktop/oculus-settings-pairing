@@ -1,0 +1,5 @@
+src/Plug.vala
+src/Page.vala
+src/PairDialog.vala
+src/RequestDialog.vala
+src/DetailView.vala
