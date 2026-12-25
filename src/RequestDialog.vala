@@ -19,18 +19,10 @@ public class Pairing.RequestDialog : Granite.Dialog {
 
     construct {
         default_width = 460;
-        var heading = new Gtk.Label (_("%s wants to pair with your account").printf (request.peer_name)) {
-            halign = START,
-            xalign = 0,
-            wrap = true
-        };
-        heading.add_css_class (Granite.STYLE_CLASS_H3_LABEL);
-        var detail = new Gtk.Label (_("It asks for the account “%s” on %s. Pairing lets the two sign in to each other over SSH without a password, and lets apps use each other's computer. Only continue if you started this.")
-                                    .printf (request.peer_account, request.peer_name)) {
-            halign = START,
-            xalign = 0,
-            wrap = true,
-            max_width_chars = 44
+        var heading = new Granite.HeaderLabel (_("%s wants to pair with your account").printf (request.peer_name)) {
+            size = H3,
+            secondary_text = _("It asks for the account “%s” on %s. Pairing lets the two sign in to each other over SSH without a password, and lets apps use each other's computer. Only continue if you started this.")
+                             .printf (request.peer_account, request.peer_name)
         };
         entry = new Gtk.Entry () {
             placeholder_text = _("Number shown on %s").printf (request.peer_name),
@@ -56,7 +48,6 @@ public class Pairing.RequestDialog : Granite.Dialog {
             margin_end = 18
         };
         body.append (heading);
-        body.append (detail);
         body.append (entry);
         body.append (error_label);
         content.append (body);

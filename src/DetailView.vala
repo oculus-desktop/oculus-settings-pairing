@@ -4,11 +4,10 @@
  */
 
 // One paired computer: how to reach it, what sudo does there, and Unpair.
-public class Pairing.DetailView : Gtk.Box {
+public class Pairing.DetailView : Switchboard.SettingsPage {
     public Backend backend { get; construct; }
     public PairInfo pair { get; construct; }
 
-    public signal void back ();
     public signal void unpaired ();
 
     private Gtk.Label sudo_label;
@@ -16,61 +15,34 @@ public class Pairing.DetailView : Gtk.Box {
     private Gtk.Box apps_box;
 
     public DetailView (Backend backend, PairInfo pair) {
-        Object (backend: backend, pair: pair);
+        Object (
+            backend: backend,
+            pair: pair,
+            title: pair.peer_name,
+            icon: new ThemedIcon ("com.oculusdesktop.settings.pairing.computer"),
+            description: "%s\n%s".printf (
+                pair.online ? _("On") : _("Not on right now"),
+                _("Choose what this computer and %s may do with each other.").printf (pair.peer_name)
+            )
+        );
     }
 
     construct {
-        orientation = VERTICAL;
-        spacing = 12;
-        margin_top = 12;
-        margin_bottom = 12;
-        margin_start = 12;
-        margin_end = 12;
-
-        var back_button = new Gtk.Button.with_label (_("Paired Computers")) {
-            halign = START
-        };
-        back_button.add_css_class ("flat");
-        back_button.clicked.connect (() => back ());
-
-        var title = new Gtk.Label (pair.peer_name) {
-            halign = START,
-            xalign = 0
-        };
-        title.add_css_class (Granite.STYLE_CLASS_H1_LABEL);
-        var status = new Gtk.Label (pair.online ? _("On") : _("Not on right now")) {
-            halign = START,
-            xalign = 0
-        };
-        status.add_css_class (Granite.CssClass.DIM);
-
-        var grid = new Gtk.Grid () {
-            row_spacing = 12,
-            column_spacing = 12
-        };
-        add_row (grid, 0, _("Account there"), pair.peer_account);
-        var ssh = new Gtk.Label ("ssh %s".printf (pair.alias)) {
-            halign = START,
-            xalign = 0,
-            selectable = true
-        };
+        var connection_list = card_list ();
+        connection_list.append (info_row (_("Account there"), value_label (pair.peer_account)));
+        var ssh = value_label ("ssh %s".printf (pair.alias));
         ssh.add_css_class ("monospace");
-        add_widget (grid, 1, _("Connect from Terminal"), ssh);
-        sudo_label = new Gtk.Label (_("Checking…")) {
-            halign = START,
-            xalign = 0,
-            wrap = true,
-            max_width_chars = 50
-        };
-        add_widget (grid, 2, _("sudo there"), sudo_label);
+        connection_list.append (info_row (_("Connect from Terminal"), ssh));
+        sudo_label = value_label (_("Checking…"));
+        sudo_label.selectable = false;
+        connection_list.append (info_row (_("sudo there"), sudo_label));
 
-        var note = new Gtk.Label (_("Pairing never changes who may use sudo. What you see is how %s is set up right now.").printf (pair.peer_name)) {
-            halign = START,
-            xalign = 0,
-            wrap = true,
-            max_width_chars = 60
-        };
-        note.add_css_class (Granite.CssClass.DIM);
+        var connection = new Gtk.Box (VERTICAL, 6);
+        connection.append (new Granite.HeaderLabel (_("Connection")) {
+            mnemonic_widget = connection_list,
+            secondary_text = _("Pairing never changes who may use sudo. What you see is how %s is set up right now.").printf (pair.peer_name)
+        });
+        connection.append (connection_list);
 
         var open_button = new Gtk.Button.with_label (_("Open Desktop")) {
             halign = START,
@@ -88,7 +60,6 @@ public class Pairing.DetailView : Gtk.Box {
         desktop_error.add_css_class (Granite.CssClass.ERROR);
         var allow = new Gtk.Switch () {
             active = pair.allow_desktop,
-            halign = START,
             valign = CENTER
         };
         allow.notify["active"].connect (() => {
@@ -100,54 +71,83 @@ public class Pairing.DetailView : Gtk.Box {
                 }
             });
         });
-        var allow_row = new Gtk.Box (HORIZONTAL, 12);
-        var allow_text = new Gtk.Label (_("Allow Open Desktop from %s").printf (pair.peer_name)) {
-            halign = START,
-            xalign = 0,
-            hexpand = true
-        };
-        allow_row.append (allow_text);
-        allow_row.append (allow);
+        var allow_list = card_list ();
+        allow_list.append (switch_row (_("Allow Open Desktop from %s").printf (pair.peer_name), allow));
 
-        var unpair = new Gtk.Button.with_label (_("Unpair…")) {
-            halign = START,
-            margin_top = 12
+        var desktop = new Gtk.Box (VERTICAL, 6);
+        desktop.append (new Granite.HeaderLabel (_("Desktop")));
+        desktop.append (allow_list);
+        desktop.append (open_button);
+        desktop.append (desktop_error);
+
+        apps_box = new Gtk.Box (VERTICAL, 6) {
+            visible = false
         };
+
+        var box = new Gtk.Box (VERTICAL, 24);
+        box.append (connection);
+        box.append (desktop);
+        box.append (apps_box);
+        child = box;
+
+        var unpair = add_button (_("Unpair…"));
         unpair.add_css_class (Granite.CssClass.DESTRUCTIVE);
         unpair.clicked.connect (confirm_unpair);
 
-        append (back_button);
-        append (title);
-        append (status);
-        append (grid);
-        append (note);
-        append (open_button);
-        append (desktop_error);
-        append (allow_row);
-        apps_box = new Gtk.Box (VERTICAL, 6);
-        append (apps_box);
-        append (unpair);
         load_sudo.begin ();
         load_apps.begin ();
     }
 
-    private static void add_row (Gtk.Grid grid, int row, string label, string value) {
-        add_widget (grid, row, label, new Gtk.Label (value) {
-            halign = START,
-            xalign = 0,
-            selectable = true
-        });
+    private static Gtk.ListBox card_list () {
+        var list = new Gtk.ListBox () {
+            overflow = HIDDEN,
+            selection_mode = NONE
+        };
+        list.add_css_class (Granite.STYLE_CLASS_RICH_LIST);
+        list.add_css_class (Granite.STYLE_CLASS_CARD);
+        list.add_css_class (Granite.STYLE_CLASS_ROUNDED);
+        return list;
     }
 
-    private static void add_widget (Gtk.Grid grid, int row, string label, Gtk.Widget widget) {
-        var name = new Gtk.Label (label) {
-            halign = END,
-            xalign = 1,
-            valign = START
+    private static Gtk.Label value_label (string value) {
+        var label = new Gtk.Label (value) {
+            halign = START,
+            xalign = 0,
+            wrap = true,
+            max_width_chars = 50,
+            selectable = true
         };
-        name.add_css_class (Granite.CssClass.DIM);
-        grid.attach (name, 0, row);
-        grid.attach (widget, 1, row);
+        label.add_css_class (Granite.CssClass.DIM);
+        return label;
+    }
+
+    private static Gtk.ListBoxRow info_row (string name, Gtk.Label value) {
+        var box = new Gtk.Box (VERTICAL, 2);
+        box.append (new Gtk.Label (name) {
+            halign = START,
+            xalign = 0
+        });
+        box.append (value);
+        return new Gtk.ListBoxRow () {
+            child = box,
+            activatable = false
+        };
+    }
+
+    private static Gtk.ListBoxRow switch_row (string name, Gtk.Switch toggle) {
+        var box = new Gtk.Box (HORIZONTAL, 12);
+        box.append (new Gtk.Label (name) {
+            halign = START,
+            xalign = 0,
+            hexpand = true,
+            wrap = true,
+            mnemonic_widget = toggle
+        });
+        box.append (toggle);
+        return new Gtk.ListBoxRow () {
+            child = box,
+            activatable = false
+        };
     }
 
     private async void load_sudo () {
@@ -197,20 +197,8 @@ public class Pairing.DetailView : Gtk.Box {
             if (apps.size == 0) {
                 return;
             }
-            var heading = new Gtk.Label (_("Apps that may use %s").printf (pair.peer_name)) {
-                halign = START,
-                xalign = 0,
-                margin_top = 6
-            };
-            heading.add_css_class (Granite.STYLE_CLASS_H4_LABEL);
-            apps_box.append (heading);
+            var apps_list = card_list ();
             foreach (var app in apps) {
-                var row = new Gtk.Box (HORIZONTAL, 12);
-                row.append (new Gtk.Label (app.app) {
-                    halign = START,
-                    xalign = 0,
-                    hexpand = true
-                });
                 var toggle = new Gtk.Switch () {
                     active = app.allowed,
                     valign = CENTER
@@ -225,9 +213,13 @@ public class Pairing.DetailView : Gtk.Box {
                         }
                     });
                 });
-                row.append (toggle);
-                apps_box.append (row);
+                apps_list.append (switch_row (app.app, toggle));
             }
+            apps_box.append (new Granite.HeaderLabel (_("Apps that may use %s").printf (pair.peer_name)) {
+                mnemonic_widget = apps_list
+            });
+            apps_box.append (apps_list);
+            apps_box.visible = true;
         } catch (GLib.Error e) {
             // The session service is not running: nothing has asked
             debug ("%s", e.message);

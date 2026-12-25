@@ -15,16 +15,18 @@ page_deps = [
     dependency('gio-2.0'),
     dependency('gobject-2.0'),
     dependency('granite-7'),
+    dependency('libadwaita-1'),
     dependency('gtk4', version: '>=4.10'),
     dependency('json-glib-1.0'),
     dependency('gee-0.8'),
+    switchboard_dep,
 ]
 
 shared_module(
     meson.project_name(),
     page_files, 'Plug.vala',
     config_file,
-    dependencies: page_deps + [switchboard_dep],
+    dependencies: page_deps,
     install: true,
     install_dir: join_paths(switchboard_plugsdir, 'network')
 )

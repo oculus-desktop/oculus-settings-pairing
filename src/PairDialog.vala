@@ -38,21 +38,24 @@ public class Pairing.PairDialog : Granite.Dialog {
         };
         none_label.add_css_class (Granite.CssClass.DIM);
         list = new Gtk.ListBox () {
-            selection_mode = SINGLE
+            overflow = HIDDEN,
+            selection_mode = SINGLE,
+            visible = false
         };
         list.add_css_class (Granite.STYLE_CLASS_RICH_LIST);
+        list.add_css_class (Granite.STYLE_CLASS_CARD);
+        list.add_css_class (Granite.STYLE_CLASS_ROUNDED);
         list.row_selected.connect (() => pair_button.sensitive = list.get_selected_row () != null);
 
-        var intro = new Gtk.Label (_("Choose a computer signed in to your Tailscale account. You'll confirm with a number and your password on both.")) {
-            wrap = true,
-            xalign = 0,
-            max_width_chars = 44
+        var intro = new Granite.HeaderLabel (_("Pair a Computer")) {
+            size = H3,
+            secondary_text = _("Choose a computer signed in to your Tailscale account. You'll confirm with a number and your password on both.")
         };
         var choose = new Gtk.Box (VERTICAL, 12);
         choose.append (intro);
         choose.append (finding);
         choose.append (none_label);
-        choose.append (new Gtk.Frame (null) { child = list });
+        choose.append (list);
 
         number_label = new Gtk.Label ("") {
             halign = CENTER
@@ -110,23 +113,19 @@ public class Pairing.PairDialog : Granite.Dialog {
         }
         finding.visible = false;
         none_label.visible = candidates.size == 0;
+        list.visible = candidates.size > 0;
         foreach (var candidate in candidates) {
             var title = new Gtk.Label (candidate.name) {
                 halign = START,
                 xalign = 0
             };
-            title.add_css_class (Granite.STYLE_CLASS_H4_LABEL);
             var detail = new Gtk.Label (os_label (candidate.os)) {
                 halign = START,
                 xalign = 0
             };
             detail.add_css_class (Granite.CssClass.DIM);
-            var box = new Gtk.Box (VERTICAL, 2) {
-                margin_top = 6,
-                margin_bottom = 6,
-                margin_start = 6,
-                margin_end = 6
-            };
+            detail.add_css_class (Granite.STYLE_CLASS_SMALL_LABEL);
+            var box = new Gtk.Box (VERTICAL, 2);
             box.append (title);
             box.append (detail);
             list.append (box);
