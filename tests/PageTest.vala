@@ -6,6 +6,9 @@
 // The real page and dialogs: first against a backend in the test, then the D-Bus backend against stand-ins for
 // oculus-pairingd and the session service (both on the test's private bus), with a fake xfreerdp on the PATH.
 
+[CCode (cname = "g_assert_cmpint", cheader_filename = "glib.h")]
+extern void assert_cmpint64 (int64 n1, CompareOperator cmp, int64 n2);
+
 class FakeBackend : Object, Pairing.Backend {
     public Pairing.State state = new Pairing.State ();
     public Gee.ArrayList<Pairing.Candidate> candidates = new Gee.ArrayList<Pairing.Candidate> ();
@@ -87,7 +90,7 @@ delegate bool Condition ();
 void wait_until (Condition condition) {
     var timer = new Timer ();
     while (!condition ()) {
-        assert (timer.elapsed () < 15);
+        assert_cmpfloat (timer.elapsed (), CompareOperator.LT, 15);
         if (!MainContext.default ().iteration (false)) {
             Thread.usleep (2000);
         }
@@ -171,23 +174,33 @@ void test_parsing () {
                        "created": 1700000000, "allow-desktop": false}, {"id": "2"}],
             "waiting": [{"name": "Old"}],
             "requests": [{"link": "l", "peer-name": "Deck", "peer-account": "alex"}]}""");
-        assert (state.tailscale && state.account == "alex");
-        assert (state.pairs.size == 2);
+        assert_true (state.tailscale);
+        assert_cmpstr (state.account, CompareOperator.EQ, "alex");
+        assert_cmpint (state.pairs.size, CompareOperator.EQ, 2);
         var den = state.pairs[0];
-        assert (den.peer_name == "Den" && den.peer_account == "sam" && den.alias == "den");
-        assert (den.online && !den.allow_desktop && den.created == 1700000000);
+        assert_cmpstr (den.peer_name, CompareOperator.EQ, "Den");
+        assert_cmpstr (den.peer_account, CompareOperator.EQ, "sam");
+        assert_cmpstr (den.alias, CompareOperator.EQ, "den");
+        assert_true (den.online);
+        assert_false (den.allow_desktop);
+        assert_cmpint64 (den.created, CompareOperator.EQ, 1700000000);
         // What an older service leaves out: off, and Open Desktop allowed
-        assert (!state.pairs[1].online && state.pairs[1].allow_desktop);
-        assert (state.waiting[0] == "Old");
-        assert (state.requests[0].link == "l" && state.requests[0].peer_name == "Deck");
+        assert_false (state.pairs[1].online);
+        assert_true (state.pairs[1].allow_desktop);
+        assert_cmpstr (state.waiting[0], CompareOperator.EQ, "Old");
+        assert_cmpstr (state.requests[0].link, CompareOperator.EQ, "l");
+        assert_cmpstr (state.requests[0].peer_name, CompareOperator.EQ, "Deck");
 
         var candidates = Pairing.State.parse_candidates ("""[{"id": "a", "name": "PC", "os": "linux"}]""");
-        assert (candidates.size == 1 && candidates[0].id == "a" && candidates[0].os == "linux");
+        assert_cmpint (candidates.size, CompareOperator.EQ, 1);
+        assert_cmpstr (candidates[0].id, CompareOperator.EQ, "a");
+        assert_cmpstr (candidates[0].os, CompareOperator.EQ, "linux");
 
         var progress = Pairing.Progress.parse ("""{"state": "failed", "reason": "They declined"}""");
-        assert (progress.state == "failed" && progress.reason == "They declined");
+        assert_cmpstr (progress.state, CompareOperator.EQ, "failed");
+        assert_cmpstr (progress.reason, CompareOperator.EQ, "They declined");
         // An answer with no state is not taken for success
-        assert (Pairing.Progress.parse ("{}").state == "failed");
+        assert_cmpstr (Pairing.Progress.parse ("{}").state, CompareOperator.EQ, "failed");
     } catch (GLib.Error e) {
         error ("%s", e.message);
     }
@@ -198,7 +211,7 @@ void test_parsing () {
     } catch (GLib.Error e) {
         refused = true;
     }
-    assert (refused);
+    assert_true (refused);
 }
 
 void test_page_list () {
@@ -211,13 +224,13 @@ void test_page_list () {
     backend.failure = null;
     backend.changed ();
     wait_until (() => label (page, "Tailscale isn't connected") != null);
-    assert (!button (page, "Pair a Computer…").sensitive);
+    assert_false (button (page, "Pair a Computer…").sensitive);
 
     backend.state.tailscale = true;
     backend.state.eligible = "A child account cannot pair";
     backend.changed ();
     wait_until (() => label (page, "A child account cannot pair") != null);
-    assert (!button (page, "Pair a Computer…").sensitive);
+    assert_false (button (page, "Pair a Computer…").sensitive);
 
     backend.state.eligible = "";
     backend.state.pairs.add (pair_info ("1", "Workshop", true));
@@ -227,21 +240,22 @@ void test_page_list () {
     backend.state.requests.add (new Pairing.RequestInfo () { link = "r", peer_name = "Deck", peer_account = "alex" });
     backend.changed ();
     wait_until (() => label (page, "Workshop") != null);
-    assert (button (page, "Pair a Computer…").sensitive);
-    assert (label (page, "A child account cannot pair") == null);
-    assert (label (page, "Account alex · On") != null);
-    assert (label (page, "Account alex · Not on right now") != null);
-    assert (label (page, "Waiting for Old, Older") != null);
-    assert (label (page, "Deck wants to pair with your account") != null);
+    assert_true (button (page, "Pair a Computer…").sensitive);
+    assert_null (label (page, "A child account cannot pair"));
+    assert_nonnull (label (page, "Account alex · On"));
+    assert_nonnull (label (page, "Account alex · Not on right now"));
+    assert_nonnull (label (page, "Waiting for Old, Older"));
+    assert_nonnull (label (page, "Deck wants to pair with your account"));
 
     button (page, "Review…").clicked ();
     var request = toplevel<Pairing.RequestDialog> ();
-    assert (request != null && request.request.link == "r");
+    assert_nonnull (request);
+    assert_cmpstr (request.request.link, CompareOperator.EQ, "r");
     request.destroy ();
 
     button (page, "Pair a Computer…").clicked ();
     var dialog = toplevel<Pairing.PairDialog> ();
-    assert (dialog != null);
+    assert_nonnull (dialog);
     dialog.destroy ();
 
     // A row opens that computer; the back button returns
@@ -249,19 +263,20 @@ void test_page_list () {
     var list = (Gtk.ListBox) lists[0];
     list.row_activated (list.get_row_at_index (1));
     var details = all (page, typeof (Pairing.DetailView));
-    assert (details.length == 1 && ((Pairing.DetailView) details[0]).pair.id == "2");
+    assert_cmpint (details.length, CompareOperator.EQ, 1);
+    assert_cmpstr (((Pairing.DetailView) details[0]).pair.id, CompareOperator.EQ, "2");
     var back = button (page, "Paired Computers");
-    assert (back.visible);
+    assert_true (back.visible);
     back.clicked ();
-    assert (!back.visible);
+    assert_false (back.visible);
 
     // What is gone from the service goes from the page
     backend.state = new Pairing.State () { tailscale = true };
     backend.changed ();
     wait_until (() => label (page, "Workshop") == null);
-    assert (label (page, "No Paired Computers") != null);
-    assert (label (page, "Waiting for") == null);
-    assert (label (page, "wants to pair") == null);
+    assert_nonnull (label (page, "No Paired Computers"));
+    assert_null (label (page, "Waiting for"));
+    assert_null (label (page, "wants to pair"));
     window.destroy ();
 }
 
@@ -272,29 +287,30 @@ void test_detail () {
     var view = new Pairing.DetailView (backend, pair_info ("1", "Den", true));
     var window = present (view);
     wait_until (() => label (view, "Works without a password") != null);
-    assert (label (view, "ssh den") != null);
+    assert_nonnull (label (view, "ssh den"));
     wait_until (() => label (view, "Apps that may use Den") != null);
 
     var switches = all (view, typeof (Gtk.Switch));
-    assert (switches.length == 2);
+    assert_cmpint (switches.length, CompareOperator.EQ, 2);
     ((Gtk.Switch) switches[0]).active = false;
     ((Gtk.Switch) switches[1]).active = true;
     wait_until (() => backend.calls.length == 2);
-    assert (backend.calls[0] == "allow-desktop 1 false");
-    assert (backend.calls[1] == "app 1 org.example.Notes true");
+    assert_cmpstr (backend.calls[0], CompareOperator.EQ, "allow-desktop 1 false");
+    assert_cmpstr (backend.calls[1], CompareOperator.EQ, "app 1 org.example.Notes true");
 
     // Unpair asks first
     button (view, "Unpair…").clicked ();
     var confirm = toplevel<Granite.MessageDialog> ();
-    assert (confirm != null && "Unpair from Den?" in confirm.primary_text);
+    assert_nonnull (confirm);
+    assert_true ("Unpair from Den?" in confirm.primary_text);
     confirm.response (Gtk.ResponseType.CANCEL);
-    assert (backend.calls.length == 2);
+    assert_cmpint (backend.calls.length, CompareOperator.EQ, 2);
     bool unpaired = false;
     view.unpaired.connect (() => unpaired = true);
     button (view, "Unpair…").clicked ();
     toplevel<Granite.MessageDialog> ().response (Gtk.ResponseType.ACCEPT);
     wait_until (() => unpaired);
-    assert (backend.calls[2] == "unpair 1");
+    assert_cmpstr (backend.calls[2], CompareOperator.EQ, "unpair 1");
     window.destroy ();
 
     backend.sudo = "password";
@@ -305,7 +321,7 @@ void test_detail () {
     wait_until (() => label (refused, "alex can't use sudo on Den") != null);
     var off = new Pairing.DetailView (backend, pair_info ("1", "Den", false));
     wait_until (() => label (off, "Not known while Den is off") != null);
-    assert (!button (off, "Open Desktop").sensitive);
+    assert_false (button (off, "Open Desktop").sensitive);
 }
 
 string viewer_log;
@@ -328,7 +344,7 @@ void test_open_desktop () {
     var open = button (view, "Open Desktop");
     open.clicked ();
     wait_until (() => label (view, "Den said no") != null);
-    assert (open.sensitive);
+    assert_true (open.sensitive);
 
     backend.failure = null;
     backend.desktop_answer = """{"address": "fd7a::1", "port": 3390, "username": "u", "password": "s3cret",
@@ -338,10 +354,13 @@ void test_open_desktop () {
     wait_until (() => "/log-level:ERROR" in viewer_got ());
     var got = viewer_got ();
     // The password goes on standard input, never on the command line
-    assert (got.has_prefix ("arguments: /args-from:stdin\n"));
-    assert ("/v:[fd7a::1]:3390\n" in got && "/u:u\n" in got && "/p:s3cret\n" in got);
-    assert ("/cert:fingerprint:sha256:ab:cd\n" in got && "/t:Den\n" in got);
-    assert (label (view, "could not be opened") == null);
+    assert_true (got.has_prefix ("arguments: /args-from:stdin\n"));
+    assert_true ("/v:[fd7a::1]:3390\n" in got);
+    assert_true ("/u:u\n" in got);
+    assert_true ("/p:s3cret\n" in got);
+    assert_true ("/cert:fingerprint:sha256:ab:cd\n" in got);
+    assert_true ("/t:Den\n" in got);
+    assert_null (label (view, "could not be opened"));
 
     // A viewer that fails straight away is reported
     Environment.set_variable ("FAKE_VIEWER_STATUS", "1", true);
@@ -361,27 +380,29 @@ void test_pair_dialog () {
     var backend = new FakeBackend ();
     var none = pair_dialog (backend);
     wait_until (() => label (none, "No other computer of yours") != null);
-    assert (!none.get_widget_for_response (Gtk.ResponseType.APPLY).sensitive);
+    assert_false (none.get_widget_for_response (Gtk.ResponseType.APPLY).sensitive);
     none.response (Gtk.ResponseType.CANCEL);
 
     backend.candidates.add (new Pairing.Candidate () { id = "a", name = "PC", os = "windows" });
     backend.candidates.add (new Pairing.Candidate () { id = "b", name = "Book", os = "macOS" });
     var dialog = pair_dialog (backend);
     wait_until (() => label (dialog, "Book") != null);
-    assert (label (dialog, "Windows computer") != null && label (dialog, "Mac") != null);
+    assert_nonnull (label (dialog, "Windows computer"));
+    assert_nonnull (label (dialog, "Mac"));
     var pair = dialog.get_widget_for_response (Gtk.ResponseType.APPLY);
-    assert (!pair.sensitive);
+    assert_false (pair.sensitive);
     var lists = all (dialog, typeof (Gtk.ListBox));
     var list = (Gtk.ListBox) lists[0];
     list.select_row (list.get_row_at_index (1));
-    assert (pair.sensitive);
+    assert_true (pair.sensitive);
     dialog.response (Gtk.ResponseType.APPLY);
     wait_until (() => label (dialog, "482 913") != null);
-    assert (label (dialog, "Open Settings on Book") != null);
+    assert_nonnull (label (dialog, "Open Settings on Book"));
     // Closing it while it waits calls the pairing off
     dialog.response (Gtk.ResponseType.CANCEL);
     wait_until (() => backend.calls.length == 2);
-    assert (backend.calls[0] == "pair b" && backend.calls[1] == "cancel link-1");
+    assert_cmpstr (backend.calls[0], CompareOperator.EQ, "pair b");
+    assert_cmpstr (backend.calls[1], CompareOperator.EQ, "cancel link-1");
 
     // The other computer says no
     backend.candidates.remove_at (1);
@@ -392,7 +413,7 @@ void test_pair_dialog () {
     wait_until (() => accept.sensitive);
     declined.response (Gtk.ResponseType.APPLY);
     wait_until (() => label (declined, "They declined") != null);
-    assert (((Gtk.Button) declined.get_widget_for_response (Gtk.ResponseType.CANCEL)).label == "Close");
+    assert_cmpstr (((Gtk.Button) declined.get_widget_for_response (Gtk.ResponseType.CANCEL)).label, CompareOperator.EQ, "Close");
     declined.destroy ();
 
     // Done: the dialog goes by itself, and nothing is called off
@@ -402,7 +423,7 @@ void test_pair_dialog () {
     wait_until (() => done.get_widget_for_response (Gtk.ResponseType.APPLY).sensitive);
     done.response (Gtk.ResponseType.APPLY);
     wait_until (() => !done.visible);
-    assert (backend.calls.length == 1);
+    assert_cmpint (backend.calls.length, CompareOperator.EQ, 1);
 
     backend.failure = "Not allowed";
     var failed = pair_dialog (backend);
@@ -421,15 +442,15 @@ void test_request_dialog () {
     var entries = all (dialog, typeof (Gtk.Entry));
     var entry = (Gtk.Entry) entries[0];
     entry.text = "482 91";
-    assert (!accept.sensitive);
+    assert_false (accept.sensitive);
     entry.text = "482 913";
-    assert (accept.sensitive);
+    assert_true (accept.sensitive);
 
     backend.failure = "Wrong number";
     dialog.response (Gtk.ResponseType.ACCEPT);
     wait_until (() => label (dialog, "Wrong number") != null);
-    assert (accept.sensitive);
-    assert (backend.calls[0] == "accept r 482913");
+    assert_true (accept.sensitive);
+    assert_cmpstr (backend.calls[0], CompareOperator.EQ, "accept r 482913");
 
     backend.failure = null;
     dialog.response (Gtk.ResponseType.ACCEPT);
@@ -438,7 +459,7 @@ void test_request_dialog () {
     var other = new Pairing.RequestDialog (null, backend, request);
     other.response (Gtk.ResponseType.CANCEL);
     wait_until (() => backend.calls.length == 3);
-    assert (backend.calls[2] == "decline r");
+    assert_cmpstr (backend.calls[2], CompareOperator.EQ, "decline r");
 }
 
 // Stand-ins for the two services, on a thread of their own
@@ -525,20 +546,25 @@ async void use_dbus_backend () {
     var backend = new Pairing.DBusBackend ();
     try {
         var state = yield backend.get_state ();
-        assert (state.pairs.size == 1 && state.pairs[0].peer_name == "Loft");
-        assert ((yield backend.get_candidates ())[0].id == "c1");
+        assert_cmpint (state.pairs.size, CompareOperator.EQ, 1);
+        assert_cmpstr (state.pairs[0].peer_name, CompareOperator.EQ, "Loft");
+        assert_cmpstr ((yield backend.get_candidates ())[0].id, CompareOperator.EQ, "c1");
         var started = yield backend.pair ("c1");
-        assert (started.link == "L1" && started.number == "123456" && started.state == "waiting");
-        assert ((yield backend.get_pairing ("L1")).state == "waiting");
+        assert_cmpstr (started.link, CompareOperator.EQ, "L1");
+        assert_cmpstr (started.number, CompareOperator.EQ, "123456");
+        assert_cmpstr (started.state, CompareOperator.EQ, "waiting");
+        assert_cmpstr ((yield backend.get_pairing ("L1")).state, CompareOperator.EQ, "waiting");
         yield backend.cancel_pairing ("L1");
         yield backend.accept ("L2", "654321");
         yield backend.decline ("L3");
         yield backend.unpair ("9");
-        assert ((yield backend.get_peer_sudo ("9")) == "none");
-        assert ((yield backend.open_desktop ("9")) == "answer for 9");
+        assert_cmpstr ((yield backend.get_peer_sudo ("9")), CompareOperator.EQ, "none");
+        assert_cmpstr ((yield backend.open_desktop ("9")), CompareOperator.EQ, "answer for 9");
         yield backend.set_allow_desktop ("9", false);
         var apps = yield backend.get_apps ("9");
-        assert (apps.size == 1 && apps[0].app == "org.example.Notes" && apps[0].allowed);
+        assert_cmpint (apps.size, CompareOperator.EQ, 1);
+        assert_cmpstr (apps[0].app, CompareOperator.EQ, "org.example.Notes");
+        assert_true (apps[0].allowed);
         yield backend.set_app ("9", "org.example.Notes", false);
 
         // The daemon's signal reaches the page
@@ -547,7 +573,7 @@ async void use_dbus_backend () {
         daemon_service.changed ();
         Timeout.add (500, use_dbus_backend.callback);
         yield;
-        assert (heard);
+        assert_true (heard);
     } catch (GLib.Error e) {
         error ("%s", e.message);
     }
@@ -561,14 +587,14 @@ void test_dbus_backend () {
     });
     wait_until (() => done);
     var expected = "pair c1,cancel L1,accept L2 654321,decline L3,unpair 9,allow 9 false";
-    assert (string.joinv (",", daemon_service.calls.data) == expected);
-    assert (session_service.calls[0] == "set 9 org.example.Notes false");
+    assert_cmpstr (string.joinv (",", daemon_service.calls.data), CompareOperator.EQ, expected);
+    assert_cmpstr (session_service.calls[0], CompareOperator.EQ, "set 9 org.example.Notes false");
 }
 
 void test_plug () {
     var plug = new Pairing.Plug ();
     var page = plug.get_widget ();
-    assert (plug.get_widget () == page);
+    assert_true (plug.get_widget () == page);
     var window = present (page);
     // The plug's page talks to the daemon (here the stand-in)
     wait_until (() => label (page, "Loft") != null);
@@ -577,7 +603,7 @@ void test_plug () {
     var done = false;
     plug.search.begin ("pair", (obj, res) => {
         var results = plug.search.end (res);
-        assert (results.has_key ("Paired Computers → Pair a Computer"));
+        assert_true (results.has_key ("Paired Computers → Pair a Computer"));
         done = true;
     });
     wait_until (() => done);
