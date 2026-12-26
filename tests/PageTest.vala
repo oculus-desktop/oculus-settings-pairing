@@ -4,7 +4,8 @@
  */
 
 // The real page and dialogs: first against a backend in the test, then the D-Bus backend against stand-ins for
-// oculus-pairingd and the session service (both on the test's private bus), with a fake xfreerdp on the PATH.
+// oculus-pairingd and the session service (both on a GTestDBus bus of the test's own, which stands in for the
+// system bus too), with a fake xfreerdp on the PATH.
 
 [CCode (cname = "g_assert_cmpint", cheader_filename = "glib.h")]
 extern void assert_cmpint64 (int64 n1, CompareOperator cmp, int64 n2);
@@ -167,6 +168,29 @@ Pairing.PairInfo pair_info (string id, string name, bool online) {
     };
 }
 
+// Each page case has a backend of its own, and whatever windows it opened are gone after it
+FakeBackend backend;
+
+void page_up (void* fixture) {
+    backend = new FakeBackend ();
+}
+
+void page_down (void* fixture) {
+    // GLib also calls this for a case that a filtered run leaves out, which was never set up
+    if (backend == null) {
+        return;
+    }
+    var toplevels = Gtk.Window.get_toplevels ();
+    Gtk.Window[] open = {};
+    for (uint i = 0; i < toplevels.get_n_items (); i++) {
+        open += (Gtk.Window) toplevels.get_item (i);
+    }
+    foreach (unowned var window in open) {
+        window.destroy ();
+    }
+    backend = null;
+}
+
 void test_parsing () {
     try {
         var state = Pairing.State.parse ("""{"tailscale": true, "account": "alex", "eligible": "",
@@ -215,10 +239,9 @@ void test_parsing () {
 }
 
 void test_page_list () {
-    var backend = new FakeBackend ();
     backend.failure = "no service";
     var page = new Pairing.Page (backend);
-    var window = present (page);
+    present (page);
     wait_until (() => label (page, "Pairing isn't available: no service") != null);
 
     backend.failure = null;
@@ -277,11 +300,9 @@ void test_page_list () {
     assert_nonnull (label (page, "No Paired Computers"));
     assert_null (label (page, "Waiting for"));
     assert_null (label (page, "wants to pair"));
-    window.destroy ();
 }
 
 void test_detail () {
-    var backend = new FakeBackend ();
     backend.sudo = "passwordless";
     backend.apps.add (new Pairing.AppInfo () { app = "org.example.Notes", allowed = false });
     var view = new Pairing.DetailView (backend, pair_info ("1", "Den", true));
@@ -324,7 +345,39 @@ void test_detail () {
     assert_false (button (off, "Open Desktop").sensitive);
 }
 
+// A fake xfreerdp, first on the PATH, that writes down what it was given
+string viewer_dir;
 string viewer_log;
+string path_before;
+
+void viewer_up (void* fixture) {
+    page_up (fixture);
+    try {
+        viewer_dir = DirUtils.make_tmp ("pairing-test-XXXXXX");
+        viewer_log = Path.build_filename (viewer_dir, "viewer.log");
+        var viewer = Path.build_filename (viewer_dir, "xfreerdp");
+        FileUtils.set_contents (viewer,
+            "#!/bin/sh\n{ echo \"arguments: $*\"; cat; } > '%s'\nexit ${FAKE_VIEWER_STATUS:-0}\n".printf (viewer_log));
+        FileUtils.chmod (viewer, 0755);
+    } catch (GLib.Error e) {
+        error ("%s", e.message);
+    }
+    path_before = Environment.get_variable ("PATH");
+    Environment.set_variable ("PATH", viewer_dir + ":" + path_before, true);
+}
+
+void viewer_down (void* fixture) {
+    if (viewer_dir == null) {
+        return;
+    }
+    Environment.set_variable ("PATH", path_before, true);
+    Environment.unset_variable ("FAKE_VIEWER_STATUS");
+    FileUtils.remove (viewer_log);
+    FileUtils.remove (Path.build_filename (viewer_dir, "xfreerdp"));
+    DirUtils.remove (viewer_dir);
+    viewer_dir = null;
+    page_down (fixture);
+}
 
 string viewer_got () {
     try {
@@ -337,10 +390,9 @@ string viewer_got () {
 }
 
 void test_open_desktop () {
-    var backend = new FakeBackend ();
     backend.failure = "Den said no";
     var view = new Pairing.DetailView (backend, pair_info ("1", "Den", true));
-    var window = present (view);
+    present (view);
     var open = button (view, "Open Desktop");
     open.clicked ();
     wait_until (() => label (view, "Den said no") != null);
@@ -366,26 +418,23 @@ void test_open_desktop () {
     Environment.set_variable ("FAKE_VIEWER_STATUS", "1", true);
     open.clicked ();
     wait_until (() => label (view, "The desktop could not be opened.") != null);
-    Environment.unset_variable ("FAKE_VIEWER_STATUS");
-    window.destroy ();
 }
 
-Pairing.PairDialog pair_dialog (FakeBackend backend) {
+Pairing.PairDialog pair_dialog () {
     var dialog = new Pairing.PairDialog (null, backend);
     dialog.present ();
     return dialog;
 }
 
 void test_pair_dialog () {
-    var backend = new FakeBackend ();
-    var none = pair_dialog (backend);
+    var none = pair_dialog ();
     wait_until (() => label (none, "No other computer of yours") != null);
     assert_false (none.get_widget_for_response (Gtk.ResponseType.APPLY).sensitive);
     none.response (Gtk.ResponseType.CANCEL);
 
     backend.candidates.add (new Pairing.Candidate () { id = "a", name = "PC", os = "windows" });
     backend.candidates.add (new Pairing.Candidate () { id = "b", name = "Book", os = "macOS" });
-    var dialog = pair_dialog (backend);
+    var dialog = pair_dialog ();
     wait_until (() => label (dialog, "Book") != null);
     assert_nonnull (label (dialog, "Windows computer"));
     assert_nonnull (label (dialog, "Mac"));
@@ -407,7 +456,7 @@ void test_pair_dialog () {
     // The other computer says no
     backend.candidates.remove_at (1);
     backend.progress = new Pairing.Progress () { state = "failed", reason = "They declined" };
-    var declined = pair_dialog (backend);
+    var declined = pair_dialog ();
     var accept = declined.get_widget_for_response (Gtk.ResponseType.APPLY);
     // The only candidate is chosen already
     wait_until (() => accept.sensitive);
@@ -419,22 +468,20 @@ void test_pair_dialog () {
     // Done: the dialog goes by itself, and nothing is called off
     backend.progress = new Pairing.Progress () { state = "done" };
     backend.calls.remove_range (0, backend.calls.length);
-    var done = pair_dialog (backend);
+    var done = pair_dialog ();
     wait_until (() => done.get_widget_for_response (Gtk.ResponseType.APPLY).sensitive);
     done.response (Gtk.ResponseType.APPLY);
     wait_until (() => !done.visible);
     assert_cmpint (backend.calls.length, CompareOperator.EQ, 1);
 
     backend.failure = "Not allowed";
-    var failed = pair_dialog (backend);
+    var failed = pair_dialog ();
     wait_until (() => failed.get_widget_for_response (Gtk.ResponseType.APPLY).sensitive);
     failed.response (Gtk.ResponseType.APPLY);
     wait_until (() => label (failed, "Not allowed") != null);
-    failed.destroy ();
 }
 
 void test_request_dialog () {
-    var backend = new FakeBackend ();
     var request = new Pairing.RequestInfo () { link = "r", peer_name = "Deck", peer_account = "alex" };
     var dialog = new Pairing.RequestDialog (null, backend, request);
     dialog.present ();
@@ -610,27 +657,47 @@ void test_plug () {
 }
 
 int main (string[] args) {
-    // The "system bus" is the test's private session bus: the real one is never touched
-    Environment.set_variable ("DBUS_SYSTEM_BUS_ADDRESS", Environment.get_variable ("DBUS_SESSION_BUS_ADDRESS"), true);
+    Test.init (ref args);
+    // Before GTK: its warnings at start are not failures
+    Log.set_always_fatal (LogLevelFlags.LEVEL_ERROR | LogLevelFlags.LEVEL_CRITICAL);
+
+    // A session bus of the test's own, up before GTK: starting it forks, and it hides the display
+    var display = Environment.get_variable ("DISPLAY");
+    var wayland = Environment.get_variable ("WAYLAND_DISPLAY");
+    var runtime_dir = Environment.get_variable ("XDG_RUNTIME_DIR");
+    var bus = new TestDBus (TestDBusFlags.NONE);
+    bus.add_service_dir ("/usr/share/dbus-1/services"); // as any session bus has, for the portal Granite asks
+    bus.up ();
+    if (display != null) {
+        Environment.set_variable ("DISPLAY", display, true);
+    }
+    if (wayland != null) {
+        Environment.set_variable ("WAYLAND_DISPLAY", wayland, true);
+    }
+    if (runtime_dir != null) {
+        Environment.set_variable ("XDG_RUNTIME_DIR", runtime_dir, true);
+    }
+    // The "system bus" is the same private one: the real one is never touched
+    Environment.set_variable ("DBUS_SYSTEM_BUS_ADDRESS", bus.get_bus_address (), true);
+    // Stopping the bus at the end closes GLib's shared connections to it, which must not end the program. Held, as a
+    // connection made anew would be willing to again
+    DBusConnection shared_session;
+    DBusConnection shared_system;
     try {
-        var dir = DirUtils.make_tmp ("pairing-test-XXXXXX");
-        viewer_log = Path.build_filename (dir, "viewer.log");
-        var viewer = Path.build_filename (dir, "xfreerdp");
-        FileUtils.set_contents (viewer,
-            "#!/bin/sh\n{ echo \"arguments: $*\"; cat; } > '%s'\nexit ${FAKE_VIEWER_STATUS:-0}\n".printf (viewer_log));
-        FileUtils.chmod (viewer, 0755);
-        Environment.set_variable ("PATH", dir + ":" + Environment.get_variable ("PATH"), true);
-    } catch (GLib.Error e) {
+        shared_session = Bus.get_sync (BusType.SESSION);
+        shared_session.exit_on_close = false;
+        shared_system = Bus.get_sync (BusType.SYSTEM);
+        shared_system.exit_on_close = false;
+    } catch (IOError e) {
         error ("%s", e.message);
     }
 
     if (!Gtk.init_check ()) {
+        bus.stop ();
         return 77;
     }
     Adw.init ();
     Granite.init ();
-    Test.init (ref args);
-    Log.set_always_fatal (LogLevelFlags.LEVEL_ERROR | LogLevelFlags.LEVEL_CRITICAL);
 
     daemon_service = new FakeDaemon ();
     session_service = new FakeSession ();
@@ -640,12 +707,17 @@ int main (string[] args) {
     }
 
     Test.add_func ("/pairing/parsing", test_parsing);
-    Test.add_func ("/pairing/page", test_page_list);
-    Test.add_func ("/pairing/detail", test_detail);
-    Test.add_func ("/pairing/open-desktop", test_open_desktop);
-    Test.add_func ("/pairing/pair-dialog", test_pair_dialog);
-    Test.add_func ("/pairing/request-dialog", test_request_dialog);
+    var pages = new TestSuite ("pages");
+    pages.add (new TestCase ("page", page_up, (fixture) => test_page_list (), page_down));
+    pages.add (new TestCase ("detail", page_up, (fixture) => test_detail (), page_down));
+    pages.add (new TestCase ("open-desktop", viewer_up, (fixture) => test_open_desktop (), viewer_down));
+    pages.add (new TestCase ("pair-dialog", page_up, (fixture) => test_pair_dialog (), page_down));
+    pages.add (new TestCase ("request-dialog", page_up, (fixture) => test_request_dialog (), page_down));
+    TestSuite.get_root ().add_suite ((owned) pages);
     Test.add_func ("/pairing/dbus-backend", test_dbus_backend);
     Test.add_func ("/pairing/plug", test_plug);
-    return Test.run ();
+    var result = Test.run ();
+    // Not down (): the connections GLib keeps to the two buses live as long as the program
+    bus.stop ();
+    return result;
 }
