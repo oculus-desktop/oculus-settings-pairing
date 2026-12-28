@@ -1,0 +1,16 @@
+* Sat Dec 26 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-5
+- test: page fixtures and a private bus
+
+* Sat Dec 26 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-4
+- test: use the GTestUtils assertions instead of plain assert()
+
+* Fri Dec 25 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-3
+- ci: release from a green main
+- test: cover the Paired Computers page and its backend; run tests in CI
+
+* Fri Dec 25 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-2
+- Give Paired Computers the standard headers and layout, with new icons
+
+* Wed Dec 23 2026 Oculus Desktop <noreply@oculus-desktop.invalid> - 27.0-1
+- Initial package: the Paired Computers page
+
