@@ -115,7 +115,7 @@ int main (string[] args) {
     Gtk.init ();
     Granite.init ();
     if ((Environment.get_variable ("GTK_THEME") ?? "").has_suffix (":dark")) {
-        Gtk.Settings.get_default ().gtk_application_prefer_dark_theme = true;
+        Gtk.Settings.get_default ().gtk_interface_color_scheme = Gtk.InterfaceColorScheme.DARK;
     }
     var loop = new MainLoop ();
     // real-*: the page and dialogs against the running oculus-pairingd, for the two-VM harness

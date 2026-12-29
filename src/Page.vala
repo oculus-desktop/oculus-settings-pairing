@@ -29,13 +29,13 @@ public class Pairing.Page : Gtk.Box {
         back_button = new Gtk.Button.with_label (_("Paired Computers")) {
             visible = false
         };
-        back_button.add_css_class (Granite.STYLE_CLASS_BACK_BUTTON);
+        back_button.add_css_class ("back-button");
         back_button.clicked.connect (show_list);
 
         headerbar = new Adw.HeaderBar () {
             show_title = false
         };
-        headerbar.add_css_class (Granite.STYLE_CLASS_FLAT);
+        headerbar.add_css_class ("flat");
         headerbar.pack_start (back_button);
 
         message = new Gtk.Label ("") {
@@ -54,9 +54,9 @@ public class Pairing.Page : Gtk.Box {
             overflow = HIDDEN,
             selection_mode = NONE
         };
-        list.add_css_class (Granite.STYLE_CLASS_RICH_LIST);
-        list.add_css_class (Granite.STYLE_CLASS_CARD);
-        list.add_css_class (Granite.STYLE_CLASS_ROUNDED);
+        list.add_css_class ("rich-list");
+        list.add_css_class ("card");
+        list.add_css_class ("rounded");
         list.set_placeholder (new Granite.Placeholder (_("No Paired Computers")) {
             description = _("Pair another computer of yours to sign in to it without typing a password, and to let apps use its power.")
         });
@@ -159,7 +159,7 @@ public class Pairing.Page : Gtk.Box {
             xalign = 0
         };
         detail.add_css_class (Granite.CssClass.DIM);
-        detail.add_css_class (Granite.STYLE_CLASS_SMALL_LABEL);
+        detail.add_css_class ("small-label");
         var text = new Gtk.Box (VERTICAL, 2) {
             hexpand = true,
             valign = CENTER
@@ -192,8 +192,8 @@ public class Pairing.Page : Gtk.Box {
         box.append (label);
         box.append (review);
         var card = new Gtk.Box (VERTICAL, 0);
-        card.add_css_class (Granite.STYLE_CLASS_CARD);
-        card.add_css_class (Granite.STYLE_CLASS_ROUNDED);
+        card.add_css_class ("card");
+        card.add_css_class ("rounded");
         card.append (box);
         return card;
     }

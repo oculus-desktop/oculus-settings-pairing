@@ -15,12 +15,12 @@ BuildRequires:  gettext
 BuildRequires:  pkgconfig(glib-2.0)
 BuildRequires:  pkgconfig(gio-2.0)
 BuildRequires:  pkgconfig(gobject-2.0)
-BuildRequires:  pkgconfig(granite-7)
+BuildRequires:  pkgconfig(granite-9)
 BuildRequires:  pkgconfig(gtk4)
 BuildRequires:  pkgconfig(libadwaita-1)
 BuildRequires:  pkgconfig(json-glib-1.0)
 BuildRequires:  pkgconfig(gee-0.8)
-BuildRequires:  pkgconfig(switchboard-3)
+BuildRequires:  pkgconfig(orbylissettings)
 Requires:       oculus-pairing
 Requires:       /usr/bin/xfreerdp
 
@@ -49,7 +49,7 @@ xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session -- meson test -C %{_vpat
 
 %files
 %license COPYING
-%{_libdir}/switchboard-3/network/libcom.oculusdesktop.settings.pairing.so
+%{_libdir}/orbylissettings/network/libcom.oculusdesktop.settings.pairing.so
 %{_datadir}/icons/hicolor/*/apps/com.oculusdesktop.settings.pairing*.svg
 
 %changelog

@@ -42,9 +42,9 @@ public class Pairing.PairDialog : Granite.Dialog {
             selection_mode = SINGLE,
             visible = false
         };
-        list.add_css_class (Granite.STYLE_CLASS_RICH_LIST);
-        list.add_css_class (Granite.STYLE_CLASS_CARD);
-        list.add_css_class (Granite.STYLE_CLASS_ROUNDED);
+        list.add_css_class ("rich-list");
+        list.add_css_class ("card");
+        list.add_css_class ("rounded");
         list.row_selected.connect (() => pair_button.sensitive = list.get_selected_row () != null);
 
         var intro = new Granite.HeaderLabel (_("Pair a Computer")) {
@@ -124,7 +124,7 @@ public class Pairing.PairDialog : Granite.Dialog {
                 xalign = 0
             };
             detail.add_css_class (Granite.CssClass.DIM);
-            detail.add_css_class (Granite.STYLE_CLASS_SMALL_LABEL);
+            detail.add_css_class ("small-label");
             var box = new Gtk.Box (VERTICAL, 2);
             box.append (title);
             box.append (detail);
